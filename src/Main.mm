@@ -7,6 +7,7 @@
 #include "Output.hpp"
 #include "ProcessTap.hpp"
 #include "ApplicationAudio.hpp"
+#include <algorithm>
 #include <memory>
 #import "MeterView.h"
 #import "Theme.h"
@@ -30,6 +31,7 @@
 @interface RackApp : NSObject <NSApplicationDelegate,SCStreamOutput,SCStreamDelegate,SCContentSharingPickerObserver> {
     AudioBridge bridge;
     AURack auRack;
+    BOOL automaticRackRestoreFailed;
     std::unique_ptr<ProcessTap> processTap;
     BOOL systemTapSelected;
     NSPanel* aboutPanel;
@@ -190,10 +192,17 @@
         config.allowsChangingSelectedContent=NO;
         picker.defaultConfiguration=config;[picker addObserver:self];picker.active=YES;
     }
+    NSData* previousRack=[[self sessionDefaults] dataForKey:@"LastRackDocument"];
+    if(previousRack){
+        id document=[NSPropertyListSerialization propertyListWithData:previousRack options:NSPropertyListImmutable format:nullptr error:nil];
+        automaticRackRestoreFailed=![auUI restoreRackDocument:document];
+        if(automaticRackRestoreFailed)status.stringValue=@"前回のRackを復元できませんでした。保存データは保持しています。";
+    }
     timer=[NSTimer scheduledTimerWithTimeInterval:1.0/30.0 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
     [window center]; [window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
 }
+- (NSUserDefaults*)sessionDefaults { return NSUserDefaults.standardUserDefaults; }
 - (void)showSpatial:(id)sender { [spatialPanel center];[spatialPanel makeKeyAndOrderFront:nil]; }
 - (void)showAbout:(id)sender {
     if(!aboutPanel){
@@ -253,7 +262,15 @@
 }
 - (void)showAURack:(id)sender { [auUI show]; }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender { return YES; }
-- (void)applicationWillTerminate:(NSNotification*)note { accepting=false; bridge.muted=true; output->stop(); processTap->stop(); [auUI closeEditors]; [stream stopCaptureWithCompletionHandler:nil]; }
+- (void)applicationWillTerminate:(NSNotification*)note { accepting=false; bridge.muted=true; output->stop(); processTap->stop(); running=NO; busy=NO;
+    [auUI setEditingAllowed:YES];
+    const bool hasEffect=std::any_of(auRack.slots.begin(),auRack.slots.end(),[](const auto& slot){return slot!=nullptr;});
+    if(!automaticRackRestoreFailed || hasEffect){
+        NSDictionary* document=[auUI rackDocument];
+        NSData* data=document?[NSPropertyListSerialization dataWithPropertyList:document format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]:nil;
+        if(data){[[self sessionDefaults] setObject:data forKey:@"LastRackDocument"];[[self sessionDefaults] synchronize];}
+    }
+    [auUI closeEditors]; [stream stopCaptureWithCompletionHandler:nil]; }
 - (void)controls {
     [auUI setEditingAllowed:!busy];
     startButton.enabled=!busy && (running || ((selectedFilter || [self usesProcessTap]) && devices.numberOfItems));

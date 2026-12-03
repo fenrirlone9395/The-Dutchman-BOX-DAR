@@ -5,6 +5,7 @@
 class ProcessTap {
     AudioBridge& bridge;
     AudioObjectID tap=0,device=0,sourceDevice=0;
+    AudioObjectID ownProcess=0;
     AudioDeviceIOProcID io=nullptr;
     CFTypeRef applicationDescription=nullptr;
     std::atomic<uint64_t> callbacks{0},inputBlocks{0};

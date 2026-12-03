@@ -25,6 +25,7 @@ OSStatus ProcessTap::prepare(bool beginIO,std::span<const AudioObjectID> targets
         AudioObjectPropertyAddress a{kAudioHardwarePropertyTranslatePIDToProcessObject,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
         OSStatus s=AudioObjectGetPropertyData(kAudioObjectSystemObject,&a,sizeof(pid),&pid,&size,&own);
         if(s || !own) return s?s:kAudio_ParamError; // Never capture without self-exclusion.
+        ownProcess=own;
         // Capture the device stream directly in both modes. A stereo mixdown of
         // wide hardware outputs can attenuate the source before it reaches BOX.
         a.mSelector=kAudioHardwarePropertyDefaultOutputDevice;
@@ -36,10 +37,10 @@ OSStatus ProcessTap::prepare(bool beginIO,std::span<const AudioObjectID> targets
         if(s || !uid){stop();return s?s:kAudio_ParamError;}
         CATapDescription* description=nil;
         if(!application){
-            description=[[CATapDescription alloc] initExcludingProcesses:@[@(own)] andDeviceUID:(__bridge NSString*)uid withStream:0];
+            description=[[CATapDescription alloc] initExcludingProcesses:@[@(ownProcess)] andDeviceUID:(__bridge NSString*)uid withStream:0];
         }else{
             NSMutableArray<NSNumber*>* selected=[NSMutableArray arrayWithCapacity:targets.size()];
-            for(auto target:targets)if(target && target!=own)[selected addObject:@(target)];
+            for(auto target:targets)if(target && target!=ownProcess)[selected addObject:@(target)];
             description=[[CATapDescription alloc] initWithProcesses:selected andDeviceUID:(__bridge NSString*)uid withStream:0];
         }
         CFRelease(uid);
@@ -74,7 +75,7 @@ OSStatus ProcessTap::updateApplication(std::span<const AudioObjectID> targets){
         AudioObjectPropertyAddress address{kAudioTapPropertyDescription,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
         CATapDescription* description=(__bridge CATapDescription*)applicationDescription;
         NSMutableArray<NSNumber*>* selected=[NSMutableArray arrayWithCapacity:targets.size()];
-        for(auto target:targets)if(target)[selected addObject:@(target)];
+        for(auto target:targets)if(target && target!=ownProcess)[selected addObject:@(target)];
         description.processes=selected;
         return AudioObjectSetPropertyData(tap,&address,0,nullptr,sizeof(description),&description);
     }
@@ -92,4 +93,5 @@ void ProcessTap::stop() {
     if(@available(macOS 14.2,*)) {if(tap) {AudioHardwareDestroyProcessTap(tap);tap=0;}}
     if(applicationDescription){CFRelease(applicationDescription);applicationDescription=nullptr;}
     sourceDevice=0;
+    ownProcess=0;
 }
