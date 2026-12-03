@@ -97,6 +97,10 @@
     auUI.afterEdit=^{ [weakSelf endRackEdit]; };
     [auUI setDSPParameters:&bridge.parameters spatialParameters:&bridge.spatialParameters];
     auUI.settingsDidLoad=^{ [weakSelf refreshSavedControls]; };
+    auUI.rackFileDidLoad=^{
+        RackApp* app=weakSelf;
+        if(app)app->automaticRackRestoreFailed=NO;
+    };
     captureQueue=dispatch_queue_create("audio.rack.capture",DISPATCH_QUEUE_SERIAL);
     mach_timebase_info_data_t clockBase{};mach_timebase_info(&clockBase);clockSecondsPerTick=double(clockBase.numer)/clockBase.denom/1e9;
     NSMenu* appMenu=[NSMenu new];NSMenuItem* appItem=[NSMenuItem new];[appMenu addItem:appItem];NSMenu* commands=[NSMenu new];appItem.submenu=commands;

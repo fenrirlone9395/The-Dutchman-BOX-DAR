@@ -11,9 +11,11 @@
 @property double processingRate;
 - (void)setDSPParameters:(DSPParameters*)dsp spatialParameters:(SpatialParameters*)spatial;
 @property(copy) void (^settingsDidLoad)(void);
+@property(copy) void (^rackFileDidLoad)(void);
 // Main-thread document operations, also used by the file dialogs.
 - (NSDictionary*)rackDocument;
 - (BOOL)restoreRackDocument:(id)document;
+- (BOOL)loadRackFromURL:(NSURL*)url;
 - (void)setEditingAllowed:(BOOL)allowed;
 - (void)refreshStatus;
 - (void)closeEditors;

@@ -62,6 +62,30 @@ int main(){@autoreleasepool{
     NSArray* reopenedSlots=[((AURackUI*)[reopened valueForKey:@"auUI"]) rackDocument][@"slots"];
     assert(reopenedSlots.count==4 && [reopenedSlots[3][@"subtype"] unsignedIntValue]==description.componentSubType);
     close(reopened);
+
+    NSURL* rackFile=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:domain]];
+    [isolatedDefaults setObject:corrupt forKey:@"LastRackDocument"];
+    SessionTestApp* invalidLoad=launch();
+    assert([corrupt writeToURL:rackFile atomically:YES]);
+    assert(![[invalidLoad valueForKey:@"auUI"] loadRackFromURL:rackFile]);
+    close(invalidLoad);
+    assert([[isolatedDefaults dataForKey:@"LastRackDocument"] isEqual:corrupt]);
+
+    NSMutableDictionary* emptyDocument=[initialDocument mutableCopy];
+    NSMutableDictionary* settings=[emptyDocument[@"settings"] mutableCopy];
+    settings[@"inputDB"]=@4.5;
+    emptyDocument[@"settings"]=settings;
+    NSData* emptyData=[NSPropertyListSerialization dataWithPropertyList:emptyDocument format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    assert(emptyData && [emptyData writeToURL:rackFile atomically:YES]);
+    SessionTestApp* manualLoad=launch();
+    assert([[manualLoad valueForKey:@"auUI"] loadRackFromURL:rackFile]);
+    close(manualLoad);
+    SessionTestApp* manualRestored=launch();
+    NSDictionary* manualRack=[[manualRestored valueForKey:@"auUI"] rackDocument];
+    assert([manualRack[@"slots"] count]==0);
+    assert([manualRack[@"settings"][@"inputDB"] floatValue]==4.5f);
+    close(manualRestored);
+    [NSFileManager.defaultManager removeItemAtURL:rackFile error:nil];
     [isolatedDefaults removePersistentDomainForName:domain];
     puts("Session quit/relaunch and failed-restore preservation passed.");
 }}

@@ -227,6 +227,7 @@
     if(!editable || index<0 || size_t(index)>=rack->slots.size() || !rack->slots[index] || ![self beginEdit])return;
     [presetLists removeObjectForKey:[NSValue valueWithPointer:rack->slots[index].get()]];
     [self closeEditors];
+    if(selectedSlot==rack->slots[index].get())selectedSlot=nullptr;
     rack->slots[index].reset();
     if(self.afterEdit)self.afterEdit();
     [self rebuild];
@@ -494,6 +495,7 @@
     if(![self beginEdit])return NO;
     [self closeEditors];
     [presetLists removeAllObjects];
+    selectedSlot=nullptr;
     rack->slots=std::move(next);
     if(hasSettings)settings.apply(*dspParameters,*spatialParameters);
     if(self.afterEdit)self.afterEdit();
@@ -502,14 +504,19 @@
     info.stringValue=@"Rackを復元しました。";
     return YES;
 }
+- (BOOL)loadRackFromURL:(NSURL*)url {
+    if(!editable)return NO;
+    NSData* data=[NSData dataWithContentsOfURL:url];
+    id root=data?[NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nil error:nil]:nil;
+    if(![self restoreRackDocument:root])return NO;
+    if(self.rackFileDidLoad)self.rackFileDidLoad();
+    return YES;
+}
 - (void)load:(id)sender {
     if(!editable)return;
     NSOpenPanel* panel=[NSOpenPanel openPanel];panel.allowsMultipleSelection=NO;panel.canChooseDirectories=NO;
     [panel beginSheetModalForWindow:(embedded.window?:window) completionHandler:^(NSModalResponse result){
-        if(result!=NSModalResponseOK||!editable)return;
-        NSError* error=nil;NSData* data=[NSData dataWithContentsOfURL:panel.URL options:0 error:&error];
-        id root=data?[NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nil error:&error]:nil;
-        [self restoreRackDocument:root];
+        if(result==NSModalResponseOK)[self loadRackFromURL:panel.URL];
     }];
 }
 @end
